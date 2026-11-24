@@ -1,4 +1,5 @@
 import pytest
+import zipfile
 
 from d3tales_api.Workflows import utils
 
@@ -23,6 +24,45 @@ def test_original_conditions_hash_and_task_precedence():
     assert utils.spec_or_task({"value": 2}, {"value": 0}, "value", default=3) == 0
     assert utils.spec_or_task({"value": 2}, {}, "value", default=3) == 2
     assert utils.spec_or_task({}, {}, "missing", default=3) == 3
+
+
+@pytest.mark.unit
+def test_archive_and_cleanup_keeps_only_zip_and_pushes_rclone(monkeypatch, tmp_path):
+    output = tmp_path / "working"
+    output.mkdir()
+    log = output / "calc.log"
+    fchk = output / "calc.fchk"
+    extra = output / "calc.chk"
+    log.write_text("log", encoding="utf-8")
+    fchk.write_text("fchk", encoding="utf-8")
+    extra.write_text("chk", encoding="utf-8")
+    zip_path = output / "M1_opt.zip"
+    pushed = []
+
+    monkeypatch.setattr(utils.shutil, "which", lambda name: "/opt/rclone" if name == "rclone" else None)
+
+    class Result:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    monkeypatch.setattr(
+        utils.subprocess,
+        "run",
+        lambda command, **kwargs: pushed.append(command) or Result(),
+    )
+    archive = utils.archive_and_cleanup(
+        str(output),
+        [str(log), str(fchk)],
+        str(zip_path),
+        rclone_output_dir="azure-results",
+    )
+
+    assert archive == str(zip_path)
+    assert sorted(path.name for path in output.iterdir()) == ["M1_opt.zip"]
+    assert pushed[0][0:4] == ["/opt/rclone", "copy", str(zip_path), "azure-results"]
+    with zipfile.ZipFile(zip_path) as handle:
+        assert sorted(handle.namelist()) == ["calc.fchk", "calc.log"]
 
 
 @pytest.mark.unit

@@ -5,6 +5,7 @@ from d3tales_api.Workflows.runtime import (
     G16_CMD,
     LOCAL_OUTPUT_DIR,
     PATH,
+    RCLONE_OUTPUT_DIR,
     RUNFILE_LOG,
     WorkerRuntime,
     spec_or_task,
@@ -17,6 +18,7 @@ def test_worker_runtime_resolves_worker_values_and_preserves_task_boundaries():
         "data_store": "local",
         "path": PATH,
         "runfile_log": RUNFILE_LOG,
+        "rclone_output_dir": RCLONE_OUTPUT_DIR,
         "local_output_dir": LOCAL_OUTPUT_DIR,
         "g16_cmd": G16_CMD,
         "gpu_cpu": GAUSSIAN_GPU_CPU,
@@ -27,6 +29,7 @@ def test_worker_runtime_resolves_worker_values_and_preserves_task_boundaries():
         "path": "/spec/path",
         "_fw_env": {
             "runfile_log": "/worker/runfile.log",
+            "rclone_output_dir": "azure-results",
             "local_output_dir": "/worker/results",
             "g16_cmd": "/opt/gaussian/g16",
             "gaussian_gpu_cpu": "0=1",
@@ -38,6 +41,7 @@ def test_worker_runtime_resolves_worker_values_and_preserves_task_boundaries():
     assert runtime.data_store == "local"
     assert runtime.path == "/spec/path"
     assert runtime.runfile_log == "/worker/runfile.log"
+    assert runtime.rclone_output_dir == "azure-results"
     assert runtime.local_output_dir == "/worker/results"
     assert runtime.engine_options["g16_cmd"] == "/opt/gaussian/g16"
     assert runtime.engine_options["gpu_cpu"] == "0=1"

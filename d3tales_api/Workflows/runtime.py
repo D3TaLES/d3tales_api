@@ -23,6 +23,7 @@ GAUSSIAN_NPROCSHARED = ">>gaussian_nprocshared<<"
 MA_DEF2 = ">>ma_def2<<"
 PATH = ">>path<<"
 RUNFILE_LOG = ">>runfile_log<<"
+RCLONE_OUTPUT_DIR = ">>rclone_output_dir<<"
 PROC_VM_KEY = ">>processing_vm_key<<"
 LOCAL_OUTPUT_DIR = ">>local_output_dir<<"
 ORCA_CMD = ">>orca_cmd<<"
@@ -96,6 +97,7 @@ class WorkerRuntime:
     local_output_dir: Optional[str]
     path: Optional[str]
     runfile_log: Optional[str]
+    rclone_output_dir: Optional[str]
     engine_options: Mapping[str, Any] = field(default_factory=dict)
 
     @classmethod
@@ -107,6 +109,7 @@ class WorkerRuntime:
         )
         path = resolve_runtime_field(task, fw_spec, "path", required_env=True)
         runfile_log = resolve_runtime_field(task, fw_spec, "runfile_log")
+        rclone_output_dir = resolve_runtime_field(task, fw_spec, "rclone_output_dir")
 
         engine_options = {}
         for key, placeholder in _ENGINE_ENVIRONMENT.get(software, {}).items():
@@ -124,13 +127,14 @@ class WorkerRuntime:
             local_output_dir=local_output_dir,
             path=path,
             runfile_log=runfile_log,
+            rclone_output_dir=rclone_output_dir,
             engine_options=engine_options,
         )
 
 
 def worker_task_kwargs(software):
     """Return FireTask references for common and selected-engine worker settings."""
-    kwargs = {"path": PATH, "runfile_log": RUNFILE_LOG}
+    kwargs = {"path": PATH, "runfile_log": RUNFILE_LOG, "rclone_output_dir": RCLONE_OUTPUT_DIR}
     for key, placeholder in _ENGINE_ENVIRONMENT.get(software, {}).items():
         kwargs[key] = placeholder
     return kwargs

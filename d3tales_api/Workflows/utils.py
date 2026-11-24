@@ -4,6 +4,8 @@ import json
 import hashlib
 import glob
 import zipfile
+import shutil
+import subprocess
 import warnings
 from monty.json import MontyEncoder
 
@@ -459,11 +461,51 @@ def get_db_geom(input_geometry_hash, error_raise=False, data_store=DEFAULT_DATA_
 
 
 def zip_files(file_list, zip_name='upload_zip.zip'):
-    zip_path = os.path.join(os.getcwd(), zip_name)
-    with zipfile.ZipFile(zip_path, 'w') as zipF:
-        for file in file_list:
-            zipF.write(file, compress_type=zipfile.ZIP_DEFLATED)
+    zip_path = os.path.abspath(os.path.expandvars(os.path.expanduser(str(zip_name))))
+    os.makedirs(os.path.dirname(zip_path) or os.getcwd(), exist_ok=True)
+    existing = [os.path.abspath(path) for path in file_list if path and os.path.isfile(path)]
+    with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zipF:
+        for file in existing:
+            if os.path.abspath(file) != zip_path:
+                zipF.write(file, arcname=os.path.basename(file))
     return zip_path
+
+
+def push_archive_with_rclone(archive_path, rclone_output_dir):
+    """Copy an archive to an rclone destination configured on a FireWorker."""
+    if not rclone_output_dir:
+        return None
+    rclone = shutil.which("rclone")
+    if not rclone:
+        raise RuntimeError(
+            "rclone_output_dir is configured but rclone is not available on this FireWorker."
+        )
+    destination = os.path.expandvars(os.path.expanduser(str(rclone_output_dir)))
+    command = [rclone, "copy", os.path.abspath(archive_path), destination, "--transfers", "4"]
+    result = subprocess.run(command, check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if result.returncode != 0:
+        raise RuntimeError(
+            "rclone archive transfer failed (exit {}): {}".format(
+                result.returncode, result.stderr.strip() or result.stdout.strip()
+            )
+        )
+    return destination
+
+
+def archive_and_cleanup(directory, save_files, zip_path, rclone_output_dir=None):
+    """Zip saved output, push it if configured, and remove every other entry in the directory."""
+    archive = zip_files(save_files, zip_name=zip_path)
+    push_archive_with_rclone(archive, rclone_output_dir)
+    archive_abs = os.path.abspath(archive)
+    for name in os.listdir(directory):
+        path = os.path.join(directory, name)
+        if os.path.abspath(path) == archive_abs:
+            continue
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path)
+        else:
+            os.unlink(path)
+    return archive
 
 
 def get_tddft_excitations(logfile):
