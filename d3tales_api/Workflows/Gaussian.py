@@ -33,7 +33,8 @@ from d3tales_api.Workflows.utils import (
     start_from_smiles,
     forcefield_conformer_for_task,
     write_nto,
-    zip_files
+    zip_files,
+    archive_and_cleanup,
 )
 from d3tales_api.Workflows.wtuning import WtuningJob
 from d3tales_api.D3database.workflow_adapter import (
@@ -151,6 +152,7 @@ class GaussianBase(ElectronicStructureTaskMixin, FiretaskBase):
         self.identifier = spec_or_task(self, fw_spec, "identifier", uuid.uuid4().__str__())
         self.smiles = spec_or_task(self, fw_spec, "smiles")
         self.runfile_log = self.worker_runtime.runfile_log
+        self.rclone_output_dir = self.worker_runtime.rclone_output_dir
         self.skip_freq = spec_or_task(self, fw_spec, "skip_freq", False)
         self.skip_freq = True if self.calc_name == "opt_mol" else self.skip_freq
         self.check_if_already_run = spec_or_task(self, fw_spec, "check_if_already_run", True)
@@ -286,28 +288,32 @@ class GaussianBase(ElectronicStructureTaskMixin, FiretaskBase):
 
 
 
-    def post_job(self, upload_files=None, delete_files=None, calc_type=None, name_tag=''):
+    def post_job(self, save_files=None, delete_files=None, calc_type=None, name_tag=''):
         # Store data (D3TaLES: upload through website; local: write JSON record)
-        upload_files = upload_files or [self.file_log, self.file_fchk]
-        delete_files = delete_files or [self.file_chk, self.file_com]
+        save_files = save_files or [self.file_log, self.file_fchk]
         calc_type = calc_type or self.calc_name
         _hash = get_hash_id(self.identifier, self.file_log, self.calc_name) if os.path.isfile(self.file_log) else None
+        os.makedirs(self.working_dir, exist_ok=True)
+        zip_path = os.path.join(
+            self.working_dir,
+            "{}_{}.zip".format(self.identifier, name_tag + self.full_name),
+        )
+        zip_files(save_files, zip_name=zip_path)
+
         if self.data_store == "d3tales_web":
-            upload_names = [f.split('/')[-1] for f in upload_files]
-            zip_path = zip_files(upload_names, zip_name='{}_{}.zip'.format(self.identifier, name_tag + self.full_name))
             d3t_submit_calculation(zip_path, self.identifier, calc_type)
             print("File {}_{}.zip successfully posted!".format(self.identifier, name_tag + self.full_name))
         elif self.data_store == "d3tales_direct":
             from d3tales_api.Processors.parser_dft import ProcessGausLog
-            logfile = next((f for f in upload_files if f.endswith(".log")), self.file_log)
+            logfile = next((f for f in save_files if f.endswith(".log")), self.file_log)
             record = ProcessGausLog(_id=self.identifier, metadata={
                 "mol_file": logfile, "calculation_type": calc_type,
                 "mol_info": {"groundState_charge": self.gs_charge}}).data_dict
             archive = os.path.join(self.store_dir, "{}_{}.zip".format(self.identifier, record["_id"]))
-            d3t_direct_store_calculation(record, files=upload_files, archive_path=archive)
+            d3t_direct_store_calculation(record, files=save_files, archive_path=archive)
         else:
             from d3tales_api.Processors.parser_dft import ProcessGausLog
-            logfile = next((f for f in upload_files if f.endswith(".log")), self.file_log)
+            logfile = next((f for f in save_files if f.endswith(".log")), self.file_log)
             record = ProcessGausLog(_id=self.identifier, metadata={
                 "mol_file": logfile, "calculation_type": calc_type,
                 "mol_info": {"groundState_charge": self.gs_charge}}).data_dict
@@ -316,11 +322,12 @@ class GaussianBase(ElectronicStructureTaskMixin, FiretaskBase):
         if self.runfile_log:
             with open(self.runfile_log, 'a') as fn:
                 fn.write("{}, {}\n".format(_hash, self.working_dir))
-        # Remove excess files
-        os.chdir(self.working_dir)
-        if delete_files:
-            for file in delete_files:
-                os.system("rm -fr {}".format(file))
+        archive_and_cleanup(
+            self.working_dir,
+            save_files,
+            zip_path,
+            rclone_output_dir=getattr(self, "rclone_output_dir", None),
+        )
 
 
 @explicit_serialize
@@ -472,7 +479,7 @@ class RunGaussianOpt(GaussianBase):
 
         # Clean up files and transfer to website processing
         if not self.skip_freq:
-            self.post_job(upload_files=[self.freq_log, self.freq_fchk], calc_type=freq_name,
+            self.post_job(save_files=[self.freq_log, self.freq_fchk], calc_type=freq_name,
                           delete_files=[self.freq_log, self.freq_chk, self.freq_fchk, self.freq_com], name_tag="freq_")
         self.post_job()
 
@@ -497,6 +504,7 @@ class RunWtuning(FiretaskBase):
         data_store = worker_runtime.data_store
         path = worker_runtime.path
         runfile_log = worker_runtime.runfile_log
+        rclone_output_dir = worker_runtime.rclone_output_dir
         gaussian_cmd = worker_runtime.engine_options.get("g16_cmd")
         if not path:
             raise ValueError("A worker path is required for Gaussian w-tuning")
@@ -618,7 +626,13 @@ class RunWtuning(FiretaskBase):
         if runfile_log:
             with open(runfile_log, 'a') as fn:
                 fn.write("{}, {}\n".format(data_hash, working_dir))
-        os.system("rm -rf *.chk *.fchk tuning_wtuning_ocycle*")
+        archive_name = os.path.join(working_dir, "{}_wtuning.zip".format(identifier))
+        archive_and_cleanup(
+            working_dir,
+            [os.path.join(working_dir, name) for name in ("wtuning.com", "output.log")],
+            archive_name,
+            rclone_output_dir=rclone_output_dir,
+        )
         return FWAction(
             update_spec={"iop_str": iop_str, "gaussrun_dir": calc_dir, "identifier": identifier, "gs_charge": gs_charge,
                          "gs_spin": gs_spin, **forward_spec})

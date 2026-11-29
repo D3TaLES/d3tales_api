@@ -151,6 +151,7 @@ env:
   gaussian_cpu_list: "0-3"
   gaussian_memory: "48GB"
   gaussian_nprocshared: "4"
+  rclone_output_dir: ":sftp,host=azure-dtn,user=rdu230,key_file=/home/rdu230/.ssh/cluster,known_hosts_file=/share/etc/azsync_known_hosts,host_key_algorithms=ssh-ed25519,shell_type=unix:/shared/home/rdu230/results"
   orca_cmd: /opt/orca/orca
 ```
 
@@ -159,6 +160,12 @@ match the resources allocated to that worker. GPU values are optional; without
 them, Gaussian uses CPU-only settings. Worker environment values are resolved
 at task runtime through FireWorks' `_fw_env`, so the same workflow can be
 launched on workers with different resources.
+
+`rclone_output_dir` is optional. If configured, Gaussian post-processing copies
+the newly created archive to that destination with `rclone copy`. In the
+example, the long value is the ECC private-link SFTP connection string plus
+the Azure destination directory. After archive transfer, the calculation
+directory retains only the zip archive.
 
 ## Database and result storage modes
 

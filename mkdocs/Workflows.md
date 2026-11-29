@@ -69,12 +69,20 @@ env:
   gaussian_cpu_list: "0-3"
   gaussian_memory: "48GB"
   gaussian_nprocshared: "4"
+  rclone_output_dir: ":sftp,host=azure-dtn,user=rdu230,key_file=/home/rdu230/.ssh/cluster,known_hosts_file=/share/etc/azsync_known_hosts,host_key_algorithms=ssh-ed25519,shell_type=unix:/shared/home/rdu230/results"
   orca_cmd: /path/to/orca
 ```
 
 Worker environment values can differ by worker without changing the saved
 workflow or scientific parameters. Explicit workflow-spec values override
 task arguments; missing optional resource values retain engine defaults.
+
+`rclone_output_dir` is optional. When it is set, completed Gaussian archives
+are copied to that rclone destination after processing and database/website
+submission. The example uses the ECC Azure SSH connection string documented
+for rclone; use the private `azure-dtn` host on ECC and configure West US with
+`azure-dtn-west` if needed. Replace `rdu230` and paths with the worker user's
+account and destination.
 
 The database connection is configured under the `d3tales` key in
 `db_info.json`; the database name must be `d3tales`. Set `DB_INFO_FILE` on
