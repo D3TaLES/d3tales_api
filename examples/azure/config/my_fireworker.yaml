@@ -1,0 +1,13 @@
+name: d3tales-azure
+category: null
+query: "{}"
+env:
+  # Configured for LinkBlue account rdu230.
+  path: /lustre2/scratch/rdu230/d3workflow/calculations
+  runfile_log: /lustre2/scratch/rdu230/d3workflow/launchdir/runfiles.log
+  g16_cmd: g16
+  # Keep these aligned with Slurm resources in submit_*.sbatch.
+  gaussian_memory: "4GB"
+  gaussian_nprocshared: "8"
+  rclone_output_dir: "uky_seagate:/seagate06-2/cmri235_temp/gemini2-1/cmri235_uksr/d3tales_storage/d3tales_rerun/"
+
