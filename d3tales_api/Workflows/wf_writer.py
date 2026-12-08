@@ -69,6 +69,21 @@ def d3tales_wf(paramset, identifier=None, smiles=None, wtune=True, solvent='acet
     return wf
 
 
+
+def omega_tune_wf(paramset, identifier=None, smiles=None, wtune=True, solvent='acetonitrile',
+               hf_mol_opt=False, wf_tag="wt_", **kwargs):
+    f10 = InitializeMolecule(identifier=identifier, smiles=smiles, **kwargs)
+
+    f30 = WTuning(paramset=paramset.wtuning, parents=f10, **kwargs)
+
+    # Establish fireworks in workflow
+    fws = [f10, f30]
+
+    wf = Workflow(fws, name="{}gaus_{}".format(wf_tag, identifier or smiles))
+
+    return wf
+
+
 def solv_energies_wf(paramset,
                      identifier=None, smiles=None, solvent='acetonitrile', wf_tag="solv_", **kwargs):
     f10 = InitializeMolecule(identifier=identifier, smiles=smiles, **kwargs)
