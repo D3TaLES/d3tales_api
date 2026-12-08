@@ -34,14 +34,20 @@ def test_d3tales_store_is_forwarded_to_all_workflow_tasks(paramset):
 def test_initialize_existing_d3tales_molecule_populates_downstream_spec(
     monkeypatch, water_geom
 ):
-    looked_up = []
-    monkeypatch.setattr(Initialize, "d3t_get_smiles", lambda identifier: "O")
-
-    def ground_state(identifier, smiles, prop, data_store):
-        looked_up.append((identifier, smiles, prop, data_store))
-        return {"charge": 0, "spin": 1}[prop]
-
-    monkeypatch.setattr(Initialize, "get_groundState", ground_state)
+    monkeypatch.setattr(
+        Initialize,
+        "d3t_get_molecule",
+        lambda identifier: {
+            "_id": identifier,
+            "mol_info": {
+                "smiles": "O",
+                "groundState_charge": 0,
+                "groundState_spin": 1,
+                "init_structure": {"sites": water_geom},
+            },
+            "mol_characterization": {"omega": {"value": 0.18}},
+        },
+    )
     update = Initialize.MoleculeInit(
         identifier="TEST123",
         data_store="d3tales_web",
@@ -53,14 +59,11 @@ def test_initialize_existing_d3tales_molecule_populates_downstream_spec(
         "smiles": "O",
         "gs_charge": 0,
         "gs_spin": 1,
+        "iop_str": "0180000000",
         "data_store": "d3tales_web",
         "mol_opt_geom": water_geom,
         "opt_mol_geom": water_geom,
     }
-    assert looked_up == [
-        ("TEST123", "O", "charge", "d3tales_web"),
-        ("TEST123", "O", "spin", "d3tales_web"),
-    ]
 
 
 def test_d3tales_ground_state_uses_remote_value_then_smiles_fallback(monkeypatch):

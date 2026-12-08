@@ -17,6 +17,7 @@ __all__ = [
     "DBconnector",
     "RESTAPI",
     "d3t_get_smiles",
+    "d3t_get_molecule",
     "d3t_get_init_structure",
     "d3t_get_ground_state",
     "d3t_get_omega",
@@ -61,6 +62,12 @@ def _mol_info_field(identifier, field):
     if response:
         return response[0].get("mol_info", {}).get(field)
     return None
+
+
+def d3t_get_molecule(identifier):
+    """Return one molecule document from the website API, or None when absent."""
+    response = _rest_get("restapi/molecules/_id={}".format(identifier))
+    return response[0] if response else None
 
 
 def d3t_get_smiles(identifier):
@@ -183,13 +190,11 @@ def d3t_direct_get_omega(identifier, engine=None):
     query = {"mol_id": identifier, "data.omega": {"$exists": True}}
     if engine:
         query["data.conditions.code_name"] = engine
-    print("DEBUG: querying direct database for omega: {}".format(query))
     record = _direct_collection("computation").find_one(
         query,
         {"data.omega": 1},
         sort=[("last_updated", -1)],
     )
-    print("DEBUG: d3t_direct_get_omega: found record for identifier={}, engine={}: {}".format(identifier, engine, record))
     if record:
         return record.get("data", {}).get("omega")
     return omega.get("value") if engine is None and isinstance(omega, dict) else None
