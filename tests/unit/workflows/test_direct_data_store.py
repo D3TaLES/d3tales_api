@@ -73,7 +73,27 @@ def test_direct_geometry_and_ground_state_helpers_use_direct_adapter(monkeypatch
 @pytest.mark.unit
 def test_direct_molecule_init_never_uses_website_adapter(monkeypatch):
     monkeypatch.setattr(Initialize, "d3t_get_smiles", lambda identifier: pytest.fail("unexpected REST lookup"))
-    monkeypatch.setattr(Initialize, "d3t_direct_get_smiles", lambda identifier: "O")
+    monkeypatch.setattr(
+        Initialize,
+        "d3t_direct_get_molecule",
+        lambda identifier: {
+            "_id": identifier,
+            "mol_info": {
+                "smiles": "O",
+                "groundState_charge": 0,
+                "groundState_spin": 1,
+                "init_structure": {
+                    "sites": [{
+                        "name": "H",
+                        "species": [{"element": "H", "occu": 1}],
+                        "xyz": [0, 0, 0],
+                        "properties": {},
+                    }]
+                },
+            },
+            "mol_characterization": {"omega": {"value": 0.2}},
+        },
+    )
     monkeypatch.setattr(Initialize, "get_groundState", lambda *args, **kwargs: 0 if kwargs["prop"] == "charge" else 1)
 
     update = Initialize.MoleculeInit(
@@ -84,6 +104,90 @@ def test_direct_molecule_init_never_uses_website_adapter(monkeypatch):
     assert update["data_store"] == "d3tales_direct"
     assert update["gs_charge"] == 0
     assert update["gs_spin"] == 1
+    assert update["iop_str"] == "0200000000"
+    assert update["opt_mol_geom"][0]["name"] == "H"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "omega_doc, engine, computation_omega, expected",
+    [
+        ({"value": 0.18}, None, None, 0.18),
+        ({"value": 0.18}, "Gaussian", 0.21, 0.21),
+        ({}, "Gaussian", 0.22, 0.22),
+        ({}, None, None, None),
+    ],
+)
+def test_d3t_direct_get_omega_branches(monkeypatch, omega_doc, engine, computation_omega, expected):
+    queries = []
+
+    class BaseCollection:
+        def find_one(self, query, projection=None, sort=None):
+            assert query == {"_id": "M1"}
+            return {"_id": "M1", "mol_characterization": {"omega": omega_doc}}
+
+    class ComputationCollection:
+        def find_one(self, query, projection=None, sort=None):
+            queries.append((query, projection, sort))
+            if computation_omega is None:
+                return None
+            return {"data": {"omega": computation_omega}}
+
+    monkeypatch.setattr(
+        workflow_adapter,
+        "_direct_collection",
+        lambda name: BaseCollection() if name == "base" else ComputationCollection(),
+    )
+    assert workflow_adapter.d3t_direct_get_omega("M1", engine=engine) == expected
+    if engine is None and omega_doc.get("value") is not None:
+        assert queries == []
+    else:
+        query = {"mol_id": "M1", "data.omega": {"$exists": True}}
+        if engine:
+            query["data.conditions.code_name"] = engine
+        assert queries == [(query, {"data.omega": 1}, [("last_updated", -1)])]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "document, expected_smiles, expected_charge, expected_spin",
+    [
+        ({"mol_info": {"smiles": "O", "groundState_charge": "0", "groundState_spin": 1}}, "O", 0, 1),
+        ({"mol_info": {}}, "", None, None),
+        ({}, "", None, None),
+        (None, "", None, None),
+    ],
+)
+def test_d3t_direct_get_smiles_and_ground_state_defaults(monkeypatch, document, expected_smiles, expected_charge, expected_spin):
+    monkeypatch.setattr(workflow_adapter, "d3t_direct_get_molecule", lambda identifier: document)
+    assert workflow_adapter.d3t_direct_get_smiles("M1") == expected_smiles
+    assert workflow_adapter.d3t_direct_get_ground_state("M1", "charge") == expected_charge
+    assert workflow_adapter.d3t_direct_get_ground_state("M1", "spin") == expected_spin
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "structure",
+    [
+        "1\nH\nH 0 0 0",
+        {"sites": [{"name": "H", "species": [{"element": "H", "occu": 1}], "xyz": [0, 0, 0], "properties": {}}]},
+    ],
+)
+def test_d3t_direct_get_init_structure_supports_xyz_and_sites(monkeypatch, structure):
+    monkeypatch.setattr(
+        workflow_adapter,
+        "d3t_direct_get_molecule",
+        lambda identifier: {"mol_info": {"init_structure": structure}},
+    )
+    structure_obj = workflow_adapter.d3t_direct_get_init_structure("M1")
+    assert structure_obj[0].specie.symbol == "H"
+
+
+@pytest.mark.unit
+def test_d3t_direct_get_init_structure_raises_without_structure(monkeypatch):
+    monkeypatch.setattr(workflow_adapter, "d3t_direct_get_molecule", lambda identifier: {"mol_info": {}})
+    with pytest.raises(LookupError, match="init_structure"):
+        workflow_adapter.d3t_direct_get_init_structure("M1")
 
 
 @pytest.mark.unit
