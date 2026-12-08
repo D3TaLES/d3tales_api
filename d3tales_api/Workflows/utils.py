@@ -699,5 +699,3 @@ def _parameter_value(paramset, name, default=None):
         return paramset.get(name, default)
     return getattr(paramset, name, default)
 
-if __name__ == "__main__":
-    get_groundState("05AATS")

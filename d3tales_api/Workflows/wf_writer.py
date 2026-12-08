@@ -69,6 +69,29 @@ def d3tales_wf(paramset, identifier=None, smiles=None, wtune=True, solvent='acet
     return wf
 
 
+def solv_energies_wf(paramset,
+                     identifier=None, smiles=None, solvent='acetonitrile', wf_tag="solv_", **kwargs):
+    f10 = InitializeMolecule(identifier=identifier, smiles=smiles, **kwargs)
+
+    f51 = Energy(paramset=paramset.energy_groundState, parents=[f10], species='groundState', geometry="opt_groundState",
+                 solvent=solvent, **kwargs)
+    f55 = Energy(paramset=paramset.energy_anion1, parents=[f10], species='anion1', geometry="opt_anion1",
+                 solvent=solvent, **kwargs)
+    f56 = Energy(paramset=paramset.energy_anion2, parents=[f10], species='anion2', geometry="opt_anion2",
+                 solvent=solvent, **kwargs)
+    f57 = Energy(paramset=paramset.energy_cation1, parents=[f10], species='cation1', geometry="opt_cation1",
+                 solvent=solvent, **kwargs)
+    f58 = Energy(paramset=paramset.energy_cation2, parents=[f10], species='cation2', geometry="opt_cation2",
+                 solvent=solvent, **kwargs)
+
+    # Establish fireworks in workflow
+    fws = [ f10, f51, f55, f56, f57, f58 ]
+
+    wf = Workflow(fws, name="{}gaus_{}".format(wf_tag, identifier or smiles))
+
+    return wf
+
+
 def sams_wf(paramset, identifier=None, smiles=None, mol_opt_geom=None, wtune=True, wf_tag="", **kwargs):
     if wtune and mol_opt_geom is None and not kwargs.get("geom_from_smiles", False):
         raise ValueError(
