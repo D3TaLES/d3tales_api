@@ -253,14 +253,17 @@ class GaussianBase(ElectronicStructureTaskMixin, FiretaskBase):
             if geometry_sites:
                 self.mol = Molecule.from_sites([Site.from_dict(sd) for sd in geometry_sites])
             else:
+                geom_solvent = self.solvent if "solv_" in geometry else None
                 geometry_hash = fw_spec.get("{}_hash".format(geometry_key),
                                             orig_hash_id(self.identifier, geometry, self.paramset.functional,
                                                          self.paramset.basis_set, tuning_parameter=self.iop_str,
-                                                         solvent=self.solvent))
+                                                         solvent=geom_solvent))
                 hash_geom = get_db_geom(geometry_hash, data_store=self.data_store, store_dir=self.store_dir)
                 if hash_geom:
+                    print("Using geometry from hash {} for {}".format(geometry_hash, self.identifier))
                     self.mol = hash_geom
                 elif geom_from_smiles:
+                    print("Using geometry from SMILES for {} because no geometry found for hash {}".format(self.identifier, geometry_hash))
                     self.mol = start_from_smiles(self.identifier, self.smiles, data_store=self.data_store)
                 else:
                     raise Exception(f"No geometry found for {self.identifier} and geom_from_smiles is set to False.")
@@ -506,6 +509,7 @@ class RunWtuning(FiretaskBase):
         runfile_log = worker_runtime.runfile_log
         rclone_output_dir = worker_runtime.rclone_output_dir
         gaussian_cmd = worker_runtime.engine_options.get("g16_cmd")
+        memory = worker_runtime.engine_options.get("memory")
         if not path:
             raise ValueError("A worker path is required for Gaussian w-tuning")
         paramset = deepcopy(self["paramset"])
@@ -538,8 +542,8 @@ class RunWtuning(FiretaskBase):
         else:
             geometry_hash = fw_spec.get("{}_hash".format(geometry_key), )
             mol = get_db_geom(geometry_hash, data_store=data_store, store_dir=store_dir) \
-                or (start_from_smiles(identifier, smiles, data_store=data_store)
-                    if self.get("geom_from_smiles", False) else None)
+                  or (start_from_smiles(identifier, smiles, data_store=data_store)
+                      if self.get("geom_from_smiles", False) else None)
             if mol is None:
                 raise LookupError("No geometry found for requested geometry {!r}".format(geometry))
 
@@ -561,8 +565,8 @@ class RunWtuning(FiretaskBase):
         gauss_inp.write_file('wtuning.com', cart_coords=True)
 
         # check if job has already run
+        tuned_w = get_omega(identifier, data_store=data_store, store_dir=store_dir, engine="Gaussian")
         if check_if_already_run:
-            tuned_w = get_omega(identifier, data_store=data_store, store_dir=store_dir, engine="Gaussian")
             if tuned_w:
                 iop_str = omega_to_iop(tuned_w)
                 return FWAction(
@@ -578,13 +582,14 @@ class RunWtuning(FiretaskBase):
             basis=paramset.basis_set,
             name="wtuning",
             nproc=nprocs,
-            mem=48,
+            mem=memory,
             n_charge=paramset.charge,
             n_spin=paramset.multiplicity,
             wdir='./',
             scheme='Jh',
             wbmin=0.05,
             wbmax=0.5,
+            omega_init=tuned_w,
             gauss_cmd=gaussian_cmd,
         )
         wt_mol.mol = mol

@@ -45,7 +45,8 @@ def gauss_in_gen(name, mol, type, func, basis, charge, spin, route_params, link0
 class WtuningJob:
 
     def __init__(self, func='uLC-wHPBE', basis='def2tzvp', name='', nproc=16, mem=50,
-                 n_charge=0, n_spin=1, wdir='./', rps=SUGGESTED_route_parameters, scheme='Jh', wbmin=0.05, wbmax=0.5,
+                 n_charge=0, n_spin=1, wdir='./', rps=SUGGESTED_route_parameters,
+                 scheme='Jh', wbmin=0.05, wbmax=0.5, omega_init=None,
                  abmin=0.05, abmax=0.5, gauss_cmd='g16'):
         valid_schemes = {'Jh', 'Jl', 'J2', 'Jn2', 'O2'}
         if scheme not in valid_schemes:
@@ -80,7 +81,7 @@ class WtuningJob:
             self.a_spin = self.n_spin - 1
 
         # tuning var
-        self.omega = random.uniform(*self.wbounds)
+        self.omega = omega_init if omega_init is not None else random.uniform(*self.wbounds)
         self.alpha = random.uniform(*self.abounds)
         self.beta = 1 - self.alpha
         # self.super_omega = self.omega
