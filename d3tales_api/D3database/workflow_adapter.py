@@ -183,13 +183,11 @@ def d3t_direct_get_omega(identifier, engine=None):
     query = {"mol_id": identifier, "data.omega": {"$exists": True}}
     if engine:
         query["data.conditions.code_name"] = engine
-    print("DEBUG: querying direct database for omega: {}".format(query))
     record = _direct_collection("computation").find_one(
         query,
         {"data.omega": 1},
         sort=[("last_updated", -1)],
     )
-    print("DEBUG: d3t_direct_get_omega: found record for identifier={}, engine={}: {}".format(identifier, engine, record))
     if record:
         return record.get("data", {}).get("omega")
     return omega.get("value") if engine is None and isinstance(omega, dict) else None

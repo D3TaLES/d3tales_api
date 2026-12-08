@@ -228,12 +228,10 @@ class GaussianBase(ElectronicStructureTaskMixin, FiretaskBase):
 
         # get iop string (omega value) for the calculation
         self.iop_str = spec_or_task(self, fw_spec, "iop_str")
-        print("DEBUG: iop_str from fw_spec: {}, use_iop: {}".format(self.iop_str, use_iop))
         if not self.iop_str and use_iop:
             tuned_w = get_omega(
                 self.identifier, data_store=self.data_store, store_dir=self.store_dir, engine="Gaussian"
             )
-            print("DEBUG: setup_calc: identifier={}, tuned_w={}".format(self.identifier, tuned_w))
             if tuned_w:
                 self.iop_str = omega_to_iop(tuned_w)
         self.result_iop_str = self.iop_str  # fixed copy used for local record hashes
@@ -260,9 +258,6 @@ class GaussianBase(ElectronicStructureTaskMixin, FiretaskBase):
                                             orig_hash_id(self.identifier, geometry, self.paramset.functional,
                                                          self.paramset.basis_set, tuning_parameter=self.iop_str,
                                                          solvent=geom_solvent))
-                print(geometry_hash)
-                print(self.identifier, geometry, self.paramset.functional,
-                             self.paramset.basis_set, self.iop_str, geom_solvent)
                 hash_geom = get_db_geom(geometry_hash, data_store=self.data_store, store_dir=self.store_dir)
                 if hash_geom:
                     print("Using geometry from hash {} for {}".format(geometry_hash, self.identifier))
