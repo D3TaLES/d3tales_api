@@ -173,7 +173,12 @@ def d3t_direct_get_init_structure(identifier):
 
     if isinstance(structure, str):
         return Molecule.from_str(structure, "xyz")
-    return Molecule.from_sites(structure.get("sites", structure))
+    sites = structure.get("sites", structure) if isinstance(structure, dict) else structure
+    if sites and isinstance(sites[0], dict):
+        from pymatgen.core.sites import Site
+
+        return Molecule.from_sites([Site.from_dict(site) for site in sites])
+    return Molecule.from_sites(sites)
 
 
 def d3t_direct_get_ground_state(identifier, prop="charge"):
