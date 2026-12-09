@@ -33,6 +33,11 @@ SUGGESTED_route_parameters = {
     }
 }
 
+SUGGESTED_link0_params = {
+    '%mem': '4GB',
+    '%nprocshared': '4'
+}
+
 
 def gauss_in_gen(name, mol, type, func, basis, charge, spin, route_params, link0_params):
     mol_in = GaussianInput(mol, charge=charge, spin_multiplicity=spin, functional=func, basis_set=basis,
@@ -44,8 +49,8 @@ def gauss_in_gen(name, mol, type, func, basis, charge, spin, route_params, link0
 
 class WtuningJob:
 
-    def __init__(self, func='uLC-wHPBE', basis='def2tzvp', name='', nproc=16, mem=50,
-                 n_charge=0, n_spin=1, wdir='./', rps=SUGGESTED_route_parameters,
+    def __init__(self, func='uLC-wHPBE', basis='def2tzvp', name='', n_charge=0, n_spin=1,
+                 wdir='./', route_params=SUGGESTED_route_parameters, link0_params=SUGGESTED_link0_params,
                  scheme='Jh', wbmin=0.05, wbmax=0.5, omega_init=None,
                  abmin=0.05, abmax=0.5, gauss_cmd='g16'):
         valid_schemes = {'Jh', 'Jl', 'J2', 'Jn2', 'O2'}
@@ -56,10 +61,8 @@ class WtuningJob:
         self.start_time = dt.datetime.now()
         self.func = func
         self.basis = basis
-        self.nproc = nproc
-        self.mem = mem
-        # self.route_params = route_params
-        self.link0_params = {'%nproc': nproc, '%mem': str(mem) + 'GB'}
+        self.route_params = route_params
+        self.link0_params = link0_params
         self.gauss_cmd = gauss_cmd
 
         # tuning params
@@ -67,7 +70,6 @@ class WtuningJob:
         self.abounds = (abmin, abmax)
         self.conver = 5
         self.scheme = scheme  # Jl Jh Jn O2
-        self.route_params = rps
         self.wdir = wdir
         self.n_charge = n_charge
         self.n_spin = n_spin
