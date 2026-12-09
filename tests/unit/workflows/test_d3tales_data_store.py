@@ -1,4 +1,5 @@
 """D3TaLES-backed workflow state and data lookups, isolated from live services."""
+import os
 from pathlib import Path
 
 import pytest
@@ -9,12 +10,14 @@ from d3tales_api.Workflows.wf_writer import d3tales_wf
 from tests.helpers.workflow_helpers import only_task
 
 LOCAL_DB_INFO = Path(__file__).resolve().parents[3] / "db_info.json"
+ENV_DB_INFO = os.environ.get("DB_INFO_FILE")
+HAS_DB_INFO = bool(ENV_DB_INFO) or LOCAL_DB_INFO.is_file()
 pytestmark = [
     pytest.mark.unit,
     pytest.mark.gaussian,
     pytest.mark.skipif(
-        not LOCAL_DB_INFO.is_file(),
-        reason="D3TaLES workflow tests require a local db_info.json configuration",
+        not HAS_DB_INFO,
+        reason="D3TaLES workflow tests require db_info.json or DB_INFO_FILE",
     ),
 ]
 
@@ -116,6 +119,7 @@ def test_d3tales_starting_and_optimized_geometries_use_remote_data(monkeypatch):
 
 
 def test_initialize_rejects_unknown_d3tales_identifier_without_smiles(monkeypatch):
+    monkeypatch.setattr(Initialize, "d3t_get_molecule", lambda identifier: None)
     monkeypatch.setattr(Initialize, "d3t_get_smiles", lambda identifier: "")
     with pytest.raises(ValueError, match="SMILES"):
         Initialize.MoleculeInit(
@@ -125,6 +129,7 @@ def test_initialize_rejects_unknown_d3tales_identifier_without_smiles(monkeypatc
 
 
 def test_web_store_requires_pre_registered_molecule(monkeypatch):
+    monkeypatch.setattr(Initialize, "d3t_get_molecule", lambda identifier: None)
     monkeypatch.setattr(Initialize, "d3t_get_smiles", lambda identifier: "")
     with pytest.raises(ValueError, match="Pre-register"):
         Initialize.MoleculeInit(
