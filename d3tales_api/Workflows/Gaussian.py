@@ -138,10 +138,10 @@ class GaussianBase(ElectronicStructureTaskMixin, FiretaskBase):
             parameters["%nprocshared"] = str(nprocshared)
         self.paramset.link0_parameters = parameters
 
-    def setup_files(self, fw_spec, calc_type='opt'):
+    def setup_files(self, fw_spec, calc_type='opt', require_executables=True):
         # get parameters
         self.worker_runtime = WorkerRuntime.from_task(
-            self, fw_spec, software="gaussian", require_executables=True
+            self, fw_spec, software="gaussian", require_executables=require_executables
         )
         self.data_store = self.worker_runtime.data_store
         self.gaussian_cmd = self.worker_runtime.engine_options.get("g16_cmd")
@@ -180,7 +180,11 @@ class GaussianBase(ElectronicStructureTaskMixin, FiretaskBase):
         self.store_dir = get_store_dir(self.identifier, get_local_output_dir(self, fw_spec), self.calc_dir)
 
         # get the type of gaussian optimization calculation
-        if self.get("type", ):
+        if calc_type == "wtuning":
+            self.type = "wtuning"
+            self.working_dir = "{}/wtuning".format(self.calc_dir)
+            prefix = "wtuning"
+        elif self.get("type", ):
             self.type = self["type"]
             if self.type == "coupling":
                 self.working_dir = '{}/{}/{}/{}/{}'.format(self.calc_dir, self.type, calc_type, self["label"],
@@ -209,8 +213,9 @@ class GaussianBase(ElectronicStructureTaskMixin, FiretaskBase):
         os.makedirs(self.working_dir, exist_ok=True)
         os.chdir(self.working_dir)
 
-    def setup_calc(self, fw_spec, calc_type='opt', geom_from_smiles=False):
-        self.setup_files(fw_spec, calc_type=calc_type)
+    def setup_calc(self, fw_spec, calc_type='opt', geom_from_smiles=False,
+                   use_iop_override=None, require_executables=True):
+        self.setup_files(fw_spec, calc_type=calc_type, require_executables=require_executables)
         name_tag = spec_or_task(self, fw_spec, "name_tag", "")
         self.solvent = spec_or_task(self, fw_spec, "solvent")
         self.gs_charge = spec_or_task(self, fw_spec, "gs_charge")
@@ -224,10 +229,12 @@ class GaussianBase(ElectronicStructureTaskMixin, FiretaskBase):
                 self.identifier, self.smiles, prop='spin', data_store=self.data_store
             )
         use_iop = spec_or_task(self, fw_spec, "use_iop", True)
+        if use_iop_override is not None:
+            use_iop = use_iop_override
         run_from_com = spec_or_task(self, fw_spec, "run_from_com", False)
 
         # get iop string (omega value) for the calculation
-        self.iop_str = spec_or_task(self, fw_spec, "iop_str")
+        self.iop_str = None if use_iop_override is False else spec_or_task(self, fw_spec, "iop_str")
         if not self.iop_str and use_iop:
             tuned_w = get_omega(
                 self.identifier, data_store=self.data_store, store_dir=self.store_dir, engine="Gaussian"
@@ -253,12 +260,13 @@ class GaussianBase(ElectronicStructureTaskMixin, FiretaskBase):
             if geometry_sites:
                 self.mol = Molecule.from_sites([Site.from_dict(sd) for sd in geometry_sites])
             else:
-                geom_solvent = self.solvent if "solv_" in geometry else None
+                geom_solvent = self.solvent if geometry and "solv_" in geometry else None
                 geometry_hash = fw_spec.get("{}_hash".format(geometry_key),
                                             orig_hash_id(self.identifier, geometry, self.paramset.functional,
                                                          self.paramset.basis_set, tuning_parameter=self.iop_str,
                                                          solvent=geom_solvent))
                 hash_geom = get_db_geom(geometry_hash, data_store=self.data_store, store_dir=self.store_dir)
+
                 if hash_geom:
                     print("Using geometry from hash {} for {}".format(geometry_hash, self.identifier))
                     self.mol = hash_geom
@@ -266,7 +274,7 @@ class GaussianBase(ElectronicStructureTaskMixin, FiretaskBase):
                     print("Using geometry from SMILES for {} because no geometry found for hash {}".format(self.identifier, geometry_hash))
                     self.mol = start_from_smiles(self.identifier, self.smiles, data_store=self.data_store)
                 else:
-                    raise Exception(f"No geometry found for {self.identifier} and geom_from_smiles is set to False.")
+                    raise Exception(f"No geometry found for {self.identifier} {geometry} and geom_from_smiles is set to False.")
 
             # End job if the total number of atoms is greater than 200
             num_atoms = len(self.mol.sites)
@@ -499,37 +507,17 @@ class RunGaussianOpt(GaussianBase):
 
 
 @explicit_serialize
-class RunWtuning(FiretaskBase):
+class RunWtuning(GaussianBase):
 
     def run_task(self, fw_spec):
-        # get parameters
-        worker_runtime = WorkerRuntime.from_task(self, fw_spec, software="gaussian")
-        data_store = worker_runtime.data_store
-        path = worker_runtime.path
-        runfile_log = worker_runtime.runfile_log
-        rclone_output_dir = worker_runtime.rclone_output_dir
-        gaussian_cmd = worker_runtime.engine_options.get("g16_cmd")
-        memory = worker_runtime.engine_options.get("memory")
-        if not path:
-            raise ValueError("A worker path is required for Gaussian w-tuning")
-        paramset = deepcopy(self["paramset"])
-        identifier = spec_or_task(self, fw_spec, "identifier")
-        smiles = spec_or_task(self, fw_spec, "smiles")
-        gs_charge = spec_or_task(self, fw_spec, "gs_charge")
-        if gs_charge is None:
-            gs_charge = get_groundState(identifier, smiles, data_store=data_store)
-        gs_spin = spec_or_task(self, fw_spec, "gs_spin")
-        if gs_spin is None:
-            gs_spin = get_groundState(identifier, smiles, prop='spin', data_store=data_store)
-        gaussian_file_name = spec_or_task(self, fw_spec, "gaussian_file_name", "gaussian")
-        calc_dir = "{}/{}/{}".format(path, identifier or smiles, gaussian_file_name)
-        store_dir = get_store_dir(identifier or smiles, get_local_output_dir(self, fw_spec), calc_dir)
-        check_if_already_run = spec_or_task(self, fw_spec, "check_if_already_run", True)
-        restricted = spec_or_task(self, fw_spec, "restricted", True)
-
-        paramset.charge, paramset.multiplicity = resolve_charge_multiplicity(
-            self, paramset, fw_spec, gs_charge, gs_spin
+        setup_obj = self.setup_calc(
+            fw_spec, calc_type="wtuning",
+            geom_from_smiles=spec_or_task(self, fw_spec, "geom_from_smiles", False),
+            use_iop_override=False, require_executables=False,
         )
+        if isinstance(setup_obj, FWAction):
+            return setup_obj
+
         geometry = spec_or_task(self, fw_spec, "geometry")
         geometry_key = next(
             (key for key in geometry_key_candidates(self, fw_spec, geometry)
@@ -537,110 +525,97 @@ class RunWtuning(FiretaskBase):
             geometry,
         )
         geometry_sites = fw_spec.get("{}_geom".format(geometry_key))
-        if geometry_sites:
-            mol = Molecule.from_sites([Site.from_dict(sd) for sd in geometry_sites])
-        else:
-            geometry_hash = fw_spec.get("{}_hash".format(geometry_key), )
-            mol = get_db_geom(geometry_hash, data_store=data_store, store_dir=store_dir) \
-                  or (start_from_smiles(identifier, smiles, data_store=data_store)
-                      if self.get("geom_from_smiles", False) else None)
-            if mol is None:
-                raise LookupError("No geometry found for requested geometry {!r}".format(geometry))
-
         # FireWorks only propagates update_spec to direct children. Forward the molecule inputs so the
         # optimizations downstream of w-tuning see the same geometry/SMILES as they would with wtune=False.
-        forward_spec = {"data_store": data_store}
-        if smiles:
-            forward_spec["smiles"] = smiles
+        forward_spec = {"data_store": self.data_store}
+        if self.smiles:
+            forward_spec["smiles"] = self.smiles
         if geometry and geometry_sites:
             forward_spec["{}_geom".format(geometry_key)] = geometry_sites
         if geometry_key and fw_spec.get("{}_hash".format(geometry_key)) is not None:
             forward_spec["{}_hash".format(geometry_key)] = fw_spec["{}_hash".format(geometry_key)]
 
-        # create folder
-        working_dir = "{}/{}".format(calc_dir, "wtuning")
-        os.makedirs(working_dir, exist_ok=True)
-        os.chdir(working_dir)
-        gauss_inp = generate_gaussian_input(paramset=paramset, mol=mol)
-        gauss_inp.write_file('wtuning.com', cart_coords=True)
+        gauss_inp = generate_gaussian_input(paramset=self.paramset, mol=self.mol)
+        gauss_inp.write_file(self.file_com, cart_coords=True)
 
         # check if job has already run
-        tuned_w = get_omega(identifier, data_store=data_store, store_dir=store_dir, engine="Gaussian")
-        if check_if_already_run:
+        tuned_w = get_omega(self.identifier, data_store=self.data_store,
+                            store_dir=self.store_dir, engine="Gaussian")
+        if self.check_if_already_run:
             if tuned_w:
                 iop_str = omega_to_iop(tuned_w)
                 return FWAction(
-                    update_spec={"iop_str": iop_str, "gaussrun_dir": calc_dir, "identifier": identifier,
-                                 "gs_charge": gs_charge, "gs_spin": gs_spin, **forward_spec})
+                    update_spec={"iop_str": iop_str, "gaussrun_dir": self.calc_dir, "identifier": self.identifier,
+                                 "gs_charge": self.gs_charge, "gs_spin": self.gs_spin, **forward_spec})
 
         # generate the input for wtuning in gaussian and run tuning
-        if not gaussian_cmd:
+        if not self.gaussian_cmd:
             raise KeyError("FireWorker environment variable 'g16_cmd' is required to run Gaussian w-tuning")
-        functional = paramset.functional if restricted else "U{}".format(paramset.functional)
         wt_mol = WtuningJob(
-            func=functional,
-            basis=paramset.basis_set,
+            func=self.functional,
+            basis=self.paramset.basis_set,
             name="wtuning",
-            route_params=paramset.route_parameters,
-            link0_params=paramset.link0_parameters,
-            n_charge=paramset.charge,
-            n_spin=paramset.multiplicity,
+            route_params=self.paramset.route_parameters,
+            link0_params=self.paramset.link0_parameters,
+            input_params=self.paramset.input_parameters,
+            n_charge=self.paramset.charge,
+            n_spin=self.paramset.multiplicity,
             wdir='./',
             scheme='Jh',
             wbmin=0.05,
             wbmax=0.5,
             omega_init=tuned_w,
-            gauss_cmd=gaussian_cmd,
+            gauss_cmd=self.gaussian_cmd,
         )
-        wt_mol.mol = mol
+        wt_mol.mol = self.mol
         wt_mol.wtuning_cycle(max_cycles=0)
 
         # get the tuned w value from the run
-        os.chdir(working_dir)
+        os.chdir(self.working_dir)
         with open("output.log", "r") as f:
             output = f.read()
         tuned_w = float(output.strip().split()[-3])
         iop_str = omega_to_iop(tuned_w)
 
         # Store data through the website, directly in MongoDB, or in a local JSON record.
-        if data_store == "d3tales_web":
+        if self.data_store == "d3tales_web":
             file_list = ['wtuning.com', 'output.log']
-            zip_name = zip_files(file_list, zip_name='{}/{}_wtuning.zip'.format(working_dir, identifier))
-            d3t_submit_calculation(zip_name, identifier, self['name'])
-        elif data_store == "d3tales_direct":
-            conditions = orig_conditions(paramset.functional, paramset.basis_set)
+            zip_name = zip_files(file_list, zip_name='{}/{}_wtuning.zip'.format(self.working_dir, self.identifier))
+            d3t_submit_calculation(zip_name, self.identifier, self['name'])
+        elif self.data_store == "d3tales_direct":
+            conditions = orig_conditions(self["paramset"].functional, self.paramset.basis_set)
             record = local_record(
-                orig_hash_id(identifier, self['name'], paramset.functional, paramset.basis_set),
-                identifier,
+                orig_hash_id(self.identifier, self['name'], self["paramset"].functional, self.paramset.basis_set),
+                self.identifier,
                 self['name'],
                 {"engine": "Gaussian", "omega": tuned_w, "conditions": conditions,
-                 "output_file": os.path.join(working_dir, "output.log")},
+                 "output_file": os.path.join(self.working_dir, "output.log")},
             )
             d3t_direct_store_calculation(
                 record,
-                files=[os.path.join(working_dir, name) for name in ("wtuning.com", "output.log")],
-                archive_path=os.path.join(store_dir, "{}_{}.zip".format(identifier, record["_id"])),
+                files=[os.path.join(self.working_dir, name) for name in ("wtuning.com", "output.log")],
+                archive_path=os.path.join(self.store_dir, "{}_{}.zip".format(self.identifier, record["_id"])),
             )
         else:
-            conditions = orig_conditions(paramset.functional, paramset.basis_set)  # no tuning_parameter, as in back2front
-            record = local_record(WTUNING_KEY, identifier, self['name'],
+            conditions = orig_conditions(self["paramset"].functional, self.paramset.basis_set)
+            record = local_record(WTUNING_KEY, self.identifier, self['name'],
                                   {"omega": tuned_w, "conditions": conditions,
-                                   "output_file": os.path.join(working_dir, "output.log")})
-            print("Record saved to", save_local_result(store_dir, record))
-        data_hash = get_hash_id(identifier, 'wtuning.com', self['name'], output_file='output.log')
-        if runfile_log:
-            with open(runfile_log, 'a') as fn:
-                fn.write("{}, {}\n".format(data_hash, working_dir))
-        archive_name = os.path.join(working_dir, "{}_wtuning.zip".format(identifier))
+                                   "output_file": os.path.join(self.working_dir, "output.log")})
+            print("Record saved to", save_local_result(self.store_dir, record))
+        data_hash = get_hash_id(self.identifier, 'wtuning.com', self['name'], output_file='output.log')
+        if self.runfile_log:
+            with open(self.runfile_log, 'a') as fn:
+                fn.write("{}, {}\n".format(data_hash, self.working_dir))
+        archive_name = os.path.join(self.working_dir, "{}_wtuning.zip".format(self.identifier))
         archive_and_cleanup(
-            working_dir,
-            [os.path.join(working_dir, name) for name in ("wtuning.com", "output.log")],
+            self.working_dir,
+            [os.path.join(self.working_dir, name) for name in ("wtuning.com", "output.log")],
             archive_name,
-            rclone_output_dir=rclone_output_dir,
+            rclone_output_dir=self.rclone_output_dir,
         )
         return FWAction(
-            update_spec={"iop_str": iop_str, "gaussrun_dir": calc_dir, "identifier": identifier, "gs_charge": gs_charge,
-                         "gs_spin": gs_spin, **forward_spec})
+            update_spec={"iop_str": iop_str, "gaussrun_dir": self.calc_dir, "identifier": self.identifier,
+                         "gs_charge": self.gs_charge, "gs_spin": self.gs_spin, **forward_spec})
 
 
 @explicit_serialize

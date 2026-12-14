@@ -129,7 +129,9 @@ Both lists must match the resources assigned by that worker's scheduler; the
 indices above are examples only. When GPU variables are omitted, tasks use
 CPU-only `%NProcShared` settings. `gaussian_memory` and `gaussian_nprocshared`
 are optional; absent values retain the task's configured memory and default
-CPU count. The separate w-tuning task does not use these GPU settings.
+CPU count. Gaussian w-tuning uses the same resource settings for its neutral
+and charged calculations; specify memory with its Gaussian unit, for example
+`"8GB"`.
 
 ### Parameter file
 The `GausParamSet` class generates object-based parameters for the Workflows module to use throughout the design and launch

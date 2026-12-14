@@ -39,9 +39,10 @@ SUGGESTED_link0_params = {
 }
 
 
-def gauss_in_gen(name, mol, type, func, basis, charge, spin, route_params, link0_params):
+def gauss_in_gen(name, mol, type, func, basis, charge, spin, route_params, link0_params, input_params=None):
     mol_in = GaussianInput(mol, charge=charge, spin_multiplicity=spin, functional=func, basis_set=basis,
-                           route_parameters=route_params, link0_parameters=link0_params, )
+                           route_parameters=route_params, link0_parameters=link0_params,
+                           input_parameters=input_params)
     fn = '{}_{}.gjf'.format(name, type)
     mol_in.write_file(filename=fn, cart_coords=True)
     return fn
@@ -52,7 +53,7 @@ class WtuningJob:
     def __init__(self, func='uLC-wHPBE', basis='def2tzvp', name='', n_charge=0, n_spin=1,
                  wdir='./', route_params=SUGGESTED_route_parameters, link0_params=SUGGESTED_link0_params,
                  scheme='Jh', wbmin=0.05, wbmax=0.5, omega_init=None,
-                 abmin=0.05, abmax=0.5, gauss_cmd='g16'):
+                 abmin=0.05, abmax=0.5, gauss_cmd='g16', input_params=None, nproc=None, mem=None):
         valid_schemes = {'Jh', 'Jl', 'J2', 'Jn2', 'O2'}
         if scheme not in valid_schemes:
             raise ValueError("scheme must be one of {}".format(", ".join(sorted(valid_schemes))))
@@ -62,7 +63,16 @@ class WtuningJob:
         self.func = func
         self.basis = basis
         self.route_params = route_params
-        self.link0_params = link0_params
+        self.link0_params = dict(link0_params)
+        if link0_params is SUGGESTED_link0_params:
+            if nproc is not None:
+                self.link0_params['%nprocshared'] = str(nproc)
+            if mem is not None:
+                memory = str(mem)
+                self.link0_params['%mem'] = memory + 'GB' if memory.isdigit() else memory
+        self.input_params = input_params
+        self.nproc = 16 if nproc is None else nproc
+        self.mem = 50 if mem is None else mem
         self.gauss_cmd = gauss_cmd
 
         # tuning params
@@ -94,8 +104,13 @@ class WtuningJob:
     @staticmethod
     def gauss_run(fn, gcmd):
         job = Popen([gcmd, fn])
-        job.wait()
-        return fn.split('.')[0] + '.log'
+        returncode = job.wait()
+        log_file = os.path.splitext(fn)[0] + '.log'
+        if returncode:
+            raise RuntimeError(
+                "Gaussian failed with exit status {} for {}; inspect {}".format(returncode, fn, log_file)
+            )
+        return log_file
 
     def omega_tune(self, dis=3, tol=1e-04, deltaomega=0.2):
 
@@ -156,7 +171,8 @@ class WtuningJob:
             basis=self.basis,
             charge=self.n_charge,
             spin=self.n_spin,
-            link0_params=self.link0_params
+            link0_params=self.link0_params,
+            input_params=self.input_params
         )
         fnout = self.gauss_run(fnin, gcmd=self.gauss_cmd)
         return Molecule.from_file(fnout)  # Return mol
@@ -224,7 +240,7 @@ class WtuningJob:
                 occFlag = 0
 
         if normal == 0:
-            return None
+            raise RuntimeError("Gaussian output {} does not contain Normal termination".format(fn))
         try:
             BetaHOMO
         except NameError:
@@ -293,21 +309,22 @@ class WtuningJob:
         """
         self.n_in_fn = gauss_in_gen(mol=self.mol, charge=self.n_charge, spin=self.n_spin,
                                     type='tune_n' + str(self.cycle), basis=self.basis, route_params=self.route_params,
-                                    link0_params=self.link0_params, name=self.name, func=self.func)
+                                    link0_params=self.link0_params, input_params=self.input_params,
+                                    name=self.name, func=self.func)
         self.n_out_fn = self.gauss_run(self.n_in_fn, self.gauss_cmd)
         self.n_e, self.n_homo, self.n_lumo = self.omega_extract(self.n_out_fn)
         if self.scheme == 'Jh':
             self.c_in_fn = gauss_in_gen(mol=self.mol, charge=self.c_charge, spin=self.c_spin,
                                         type='tune_c' + str(self.cycle), basis=self.basis,
                                         route_params=self.route_params, link0_params=self.link0_params, name=self.name,
-                                        func=self.func)
+                                        func=self.func, input_params=self.input_params)
             self.c_out_fn = self.gauss_run(self.c_in_fn, self.gauss_cmd)
             self.c_e, self.c_homo, self.c_lumo = self.omega_extract(self.c_out_fn)
         elif self.scheme == 'Jl':
             self.a_in_fn = gauss_in_gen(mol=self.mol, charge=self.a_charge, spin=self.a_spin,
                                         type='tune_a' + str(self.cycle), basis=self.basis,
                                         route_params=self.route_params, link0_params=self.link0_params, name=self.name,
-                                        func=self.func)
+                                        func=self.func, input_params=self.input_params)
             self.a_out_fn = self.gauss_run(self.a_in_fn, self.gauss_cmd)
             self.a_e, self.a_homo, self.a_lumo = self.omega_extract(self.a_out_fn)
         else:
@@ -315,11 +332,11 @@ class WtuningJob:
             self.c_in_fn = gauss_in_gen(mol=self.mol, charge=self.c_charge, spin=self.c_spin,
                                         type='tune_c' + str(self.cycle), basis=self.basis,
                                         route_params=self.route_params, link0_params=self.link0_params, name=self.name,
-                                        func=self.func)
+                                        func=self.func, input_params=self.input_params)
             self.a_in_fn = gauss_in_gen(mol=self.mol, charge=self.a_charge, spin=self.a_spin,
                                         type='tune_a' + str(self.cycle), basis=self.basis,
                                         route_params=self.route_params, link0_params=self.link0_params, name=self.name,
-                                        func=self.func)
+                                        func=self.func, input_params=self.input_params)
 
             self.c_out_fn = self.gauss_run(self.c_in_fn, self.gauss_cmd)
             self.a_out_fn = self.gauss_run(self.a_in_fn, self.gauss_cmd)
