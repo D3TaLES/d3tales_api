@@ -6,7 +6,6 @@ import re
 import uuid
 from copy import deepcopy
 from six import add_metaclass
-from atomate.utils.utils import get_logger
 from fireworks import FiretaskBase, explicit_serialize, FWAction
 from d3tales_api.Workflows.utils import (
     ElectronicStructureTaskMixin,
@@ -43,7 +42,6 @@ from d3tales_api.D3database.workflow_adapter import (
 )
 from d3tales_api.Workflows.runtime import WorkerRuntime
 
-logger = get_logger(__name__)
 cpus = [multiprocessing.cpu_count() if multiprocessing.cpu_count() < 16 else 16]
 nprocs = str(cpus[0])
 

@@ -7,7 +7,7 @@ D3TaLES/FireWorks naming, storage, geometry, hash, and update_spec conventions.
 Runtime requirements:
   * ORCA installed and available as ``orca`` or configured with ``orca_cmd``
   * Open MPI compatible with the installed ORCA release
-  * NumPy, FireWorks, atomate, pymatgen, and the D3TaLES API package
+  * NumPy, FireWorks, pymatgen, and the D3TaLES API package
 
 ORCA output is parsed directly. GBW files are retained as native checkpoints;
 JSON records replace Gaussian formatted-checkpoint files.
@@ -27,7 +27,6 @@ from copy import deepcopy
 import numpy as np
 from six import add_metaclass
 
-from atomate.utils.utils import get_logger
 from fireworks import FWAction, FiretaskBase, explicit_serialize
 
 from d3tales_api.Workflows.utils import (
@@ -54,7 +53,6 @@ from d3tales_api.Workflows.utils import (
 from d3tales_api.D3database.workflow_adapter import d3t_submit_calculation, d3t_direct_store_calculation
 from d3tales_api.Workflows.runtime import WorkerRuntime
 
-logger = get_logger(__name__)
 NPROCS = min(multiprocessing.cpu_count(), 16)
 HARTREE_TO_EV = 27.211386245988
 
