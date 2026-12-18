@@ -39,7 +39,6 @@ from copy import deepcopy
 
 import numpy as np
 from six import add_metaclass
-from atomate.utils.utils import get_logger
 from fireworks import FiretaskBase, explicit_serialize, FWAction
 from pyscf import gto, scf, dft, lib
 import pyscf
@@ -68,7 +67,6 @@ from d3tales_api.Workflows.utils import (
 from d3tales_api.Workflows.wtuning import WtuningJob
 from d3tales_api.Workflows.runtime import WorkerRuntime, resolve_data_store
 
-logger = get_logger(__name__)
 cpus = [multiprocessing.cpu_count() if multiprocessing.cpu_count() < 16 else 16]
 nprocs = str(cpus[0])
 

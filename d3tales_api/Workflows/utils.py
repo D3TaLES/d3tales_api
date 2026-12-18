@@ -471,16 +471,21 @@ def zip_files(file_list, zip_name='upload_zip.zip'):
     return zip_path
 
 
-def push_archive_with_rclone(archive_path, rclone_output_dir):
+def push_archive_with_rclone(archive_path, rclone_output_dir, molecule_id=None, software=None):
     """Copy an archive to an rclone destination configured on a FireWorker."""
     if not rclone_output_dir:
         return None
+    for name, value in (("molecule_id", molecule_id), ("software", software)):
+        if not isinstance(value, str) or not value or value in (".", "..") or "/" in value or "\\" in value:
+            raise ValueError("{} must be a non-empty path component".format(name))
     rclone = shutil.which("rclone")
     if not rclone:
         raise RuntimeError(
             "rclone_output_dir is configured but rclone is not available on this FireWorker."
         )
     destination = os.path.expandvars(os.path.expanduser(str(rclone_output_dir)))
+    separator = "" if destination.endswith(("/", ":")) else "/"
+    destination = "{}{}{}/computation/{}".format(destination, separator, molecule_id, software.lower())
     command = [rclone, "copy", os.path.abspath(archive_path), destination, "--transfers", "4"]
     result = subprocess.run(command, check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if result.returncode != 0:
@@ -492,10 +497,10 @@ def push_archive_with_rclone(archive_path, rclone_output_dir):
     return destination
 
 
-def archive_and_cleanup(directory, save_files, zip_path, rclone_output_dir=None):
+def archive_and_cleanup(directory, save_files, zip_path, rclone_output_dir=None, molecule_id=None, software=None):
     """Zip saved output, push it if configured, and remove every other entry in the directory."""
     archive = zip_files(save_files, zip_name=zip_path)
-    push_archive_with_rclone(archive, rclone_output_dir)
+    push_archive_with_rclone(archive, rclone_output_dir, molecule_id=molecule_id, software=software)
     archive_abs = os.path.abspath(archive)
     for name in os.listdir(directory):
         path = os.path.join(directory, name)
@@ -698,4 +703,3 @@ def _parameter_value(paramset, name, default=None):
     if isinstance(paramset, dict):
         return paramset.get(name, default)
     return getattr(paramset, name, default)
-

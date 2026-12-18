@@ -14,7 +14,7 @@ import os
 import sys
 sys.path.insert(
     0,
-    os.environ.get("D3TALES_API_ROOT", os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))),
+    os.environ.get("D3TALES_API_ROOT", os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))),
 )
 
 

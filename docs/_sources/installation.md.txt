@@ -30,7 +30,7 @@ because of its dependency constraints.
 
 Database operations require `DB_INFO_FILE`, a path to a JSON file containing
 connection information for databases such as `frontend`, `backend`, `expflow`,
-and `fireworks`. An example is available in `db_info_ex.json`.
+and `fireworks`. An example is available in `docs/db_info_ex.json`.
 
 ```bash
 export DB_INFO_FILE="$PWD/db_infos_ex.json"

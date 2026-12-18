@@ -9,7 +9,6 @@ import tempfile
 import paramiko
 import traceback
 from pathlib import Path
-from atomate.utils.utils import env_chk
 from fireworks.core.firework import FiretaskBase, FWAction
 from fireworks.utilities.fw_utilities import explicit_serialize
 
@@ -53,7 +52,7 @@ class FileTransferTask(FiretaskBase):
         skip_transfer = self.get('skip_transfer', False)
         method = self.get("method", "get")
         remote_server = self.get("remote_server", )
-        key_file = env_chk(self.get("proc_vm_key"), fw_spec) or fw_spec["_fw_env"]["processing_vm_key"]
+        key_file = fw_spec["_fw_env"]["processing_vm_key"]
         remote_server["key_filename"] = key_file
 
         if TESTING:
@@ -161,8 +160,8 @@ class SendToStorage(FiretaskBase):
         filepath = self["filepath"]
         remote_server = self.get("remote_server", )
         hash_id = self.get("hash_id") or fw_spec.get("hash_id")
-        storage_base_loc = env_chk(self.get("storage_base_loc"), fw_spec) or fw_spec["_fw_env"]["storage_base_loc"]
-        key_file = env_chk(self.get("storage_key"), fw_spec) or fw_spec["_fw_env"].get("storage_key")
+        storage_base_loc = fw_spec["_fw_env"]["storage_base_loc"]
+        key_file = fw_spec["_fw_env"].get("storage_key")
         if key_file:
             remote_server["key_filename"] = key_file
 
