@@ -1,5 +1,4 @@
 articledownloader
-atomate
 cclib
 dbstep
 Django
@@ -23,7 +22,9 @@ pyscf
 python-dateutil
 python_jsonschema_objects
 rdkit>=2022.9.1
+referencing
 requests
 scipy
 seaborn
 selfies
+tqdm

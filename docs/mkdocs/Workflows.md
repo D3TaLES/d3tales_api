@@ -78,14 +78,17 @@ workflow or scientific parameters. Explicit workflow-spec values override
 task arguments; missing optional resource values retain engine defaults.
 
 `rclone_output_dir` is optional. When it is set, completed Gaussian archives
-are copied to that rclone destination after processing and database/website
-submission. The example uses the ECC Azure SSH connection string documented
+are copied after processing and database/website submission to
+`<rclone_output_dir>/<MOL_ID>/computation/gaussian/`. For example, with
+`rclone_output_dir: "seagate:/storage/new/"` and molecule ID `06AAXV`, the
+destination is `seagate:/storage/new/06AAXV/computation/gaussian/`.
+The example above uses the ECC Azure SSH connection string documented
 for rclone; use the private `azure-dtn` host on ECC and configure West US with
 `azure-dtn-west` if needed. Replace `rdu230` and paths with the worker user's
 account and destination.
 
 The database connection is configured under the `d3tales` key in
-`db_info.json`; the database name must be `d3tales`. Set `DB_INFO_FILE` on
+`../../config/db_info.json`; the database name must be `d3tales`. Set `DB_INFO_FILE` on
 workers using `d3tales_direct`. `d3tales_web` needs website API access and
 upload credentials, but does not require a MongoDB connection. New molecules
 must already be registered for `d3tales_web`; new-molecule registration is

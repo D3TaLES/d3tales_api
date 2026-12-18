@@ -162,7 +162,8 @@ at task runtime through FireWorks' `_fw_env`, so the same workflow can be
 launched on workers with different resources.
 
 `rclone_output_dir` is optional. If configured, Gaussian post-processing copies
-the newly created archive to that destination with `rclone copy`. In the
+the newly created archive to `<rclone_output_dir>/<MOL_ID>/computation/gaussian/`
+with `rclone copy`. In the
 example, the long value is the ECC private-link SFTP connection string plus
 the Azure destination directory. After archive transfer, the calculation
 directory retains only the zip archive.
@@ -170,7 +171,7 @@ directory retains only the zip archive.
 ## Database and result storage modes
 
 Configure the single MongoDB connection under the `d3tales` key in
-`db_info.json` (with `"database": "d3tales"`). The old `frontend` and `backend`
+`../../config/db_info.json` (with `"database": "d3tales"`). The old `frontend` and `backend`
 connection entries are no longer used. `FrontDB` and `BackDB` remain
 deprecated compatibility wrappers over the unified database and emit a
 `DeprecationWarning`; use `D3Database(database="d3tales", collection_name=...)`
@@ -184,7 +185,7 @@ for new code.
 
 Website uploads in `d3tales_web` are always enabled; selecting
 `d3tales_direct` means the workflow writes results to MongoDB. A local
-`db_info.json` is intentionally not required by tests: live credentials and
+`../../config/db_info.json` is intentionally not required by tests: live credentials and
 database writes are never used by the direct-store unit tests.
 The former `data_store="d3tales"` value is rejected; choose `d3tales_web` or
 `d3tales_direct` explicitly.
@@ -195,7 +196,7 @@ Database client classes have one canonical implementation in `D3database`;
 the workflow-facing adapter loads database support lazily. PySCF and
 ChemDataExtractor2 are optional dependencies. Packaging metadata, optional
 dependency groups, and pytest configuration are consolidated in
-`pyproject.toml`; `requirements.txt` remains available for existing
+`../../pyproject.toml`; `requirements.txt` remains available for existing
 environments. Wildcard imports and dynamic `eval`-based workflow parameter
 selection were replaced with explicit imports and lookups. VASP parameter
 classes are deprecated, and Gromacs, VASP, and ZINDO are not supported workflow

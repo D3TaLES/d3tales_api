@@ -55,14 +55,66 @@ def test_archive_and_cleanup_keeps_only_zip_and_pushes_rclone(monkeypatch, tmp_p
         str(output),
         [str(log), str(fchk)],
         str(zip_path),
-        rclone_output_dir="azure-results",
+        rclone_output_dir="seagate:/storage/new/",
+        molecule_id="06AAXV",
+        software="Gaussian",
     )
 
     assert archive == str(zip_path)
     assert sorted(path.name for path in output.iterdir()) == ["M1_opt.zip"]
-    assert pushed[0][0:4] == ["/opt/rclone", "copy", str(zip_path), "azure-results"]
+    assert pushed[0][0:4] == [
+        "/opt/rclone", "copy", str(zip_path),
+        "seagate:/storage/new/06AAXV/computation/gaussian",
+    ]
     with zipfile.ZipFile(zip_path) as handle:
         assert sorted(handle.namelist()) == ["calc.fchk", "calc.log"]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("base", "expected"),
+    [
+        ("remote:", "remote:06AAXV/computation/gaussian"),
+        ("remote:relative", "remote:relative/06AAXV/computation/gaussian"),
+        ("remote:/absolute/", "remote:/absolute/06AAXV/computation/gaussian"),
+        (":sftp,host=example:/results", ":sftp,host=example:/results/06AAXV/computation/gaussian"),
+        ("/local/results", "/local/results/06AAXV/computation/gaussian"),
+    ],
+)
+def test_rclone_destination_formats(monkeypatch, tmp_path, base, expected):
+    commands = []
+    monkeypatch.setattr(utils.shutil, "which", lambda name: "/opt/rclone")
+    monkeypatch.setattr(
+        utils.subprocess, "run",
+        lambda command, **kwargs: commands.append(command) or type("Result", (), {"returncode": 0})(),
+    )
+    assert utils.push_archive_with_rclone(str(tmp_path / "out.zip"), base, "06AAXV", "Gaussian") == expected
+    assert commands[0][3] == expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("molecule_id", [None, "", ".", "..", "a/b", "a\\b"])
+def test_rclone_rejects_invalid_molecule_id(molecule_id):
+    with pytest.raises(ValueError, match="molecule_id"):
+        utils.push_archive_with_rclone("out.zip", "remote:", molecule_id, "gaussian")
+
+
+@pytest.mark.unit
+def test_archive_transfer_failure_preserves_working_files(monkeypatch, tmp_path):
+    log = tmp_path / "calc.log"
+    log.write_text("log", encoding="utf-8")
+    monkeypatch.setattr(utils.shutil, "which", lambda name: "/opt/rclone")
+    monkeypatch.setattr(
+        utils.subprocess, "run",
+        lambda *args, **kwargs: type("Result", (), {"returncode": 1, "stderr": "failed", "stdout": ""})(),
+    )
+    with pytest.raises(RuntimeError, match="rclone archive transfer failed"):
+        utils.archive_and_cleanup(
+            str(tmp_path), [str(log)], str(tmp_path / "calc.zip"),
+            rclone_output_dir="remote:", molecule_id="M1", software="gaussian",
+        )
+    assert log.exists()
+    assert (tmp_path / "calc.zip").exists()
 
 
 @pytest.mark.unit

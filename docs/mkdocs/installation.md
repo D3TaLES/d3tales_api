@@ -31,7 +31,7 @@ because of its dependency constraints.
 Direct database operations require `DB_INFO_FILE`, a path to a JSON file
 containing a `d3tales` connection entry (database name `d3tales`). Other
 application databases may have their own entries. An example is available in
-`db_info_ex.json`.
+`../../examples/db_info_ex.json`.
 
 ```bash
 export DB_INFO_FILE="$PWD/db_info_ex.json"

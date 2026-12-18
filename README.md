@@ -1,5 +1,5 @@
 # D<sup>3</sup>TaLES API 
-![](mkdocs/D3TaLES_api_logo.png)
+![](docs/mkdocs/D3TaLES_api_logo.png)
 
 
 API designed for the [D<sup>3</sup>TaLES project](https://d3tales.as.uky.edu/). Includes 
@@ -32,7 +32,7 @@ REST API or MongoDB. For all standard runtime dependencies and tests, use
 dependency (`pip install "d3tales_api[workflows,pyscf]"`). NLP support can be
 added with `pip install "d3tales_api[nlp]"`; ChemDataExtractor2 may need a
 separate installation because of its dependency constraints. The existing
-`requirements.txt` remains available for legacy environment setup. Gaussian
+`docs/requirements.txt` remains available for legacy environment setup. Gaussian
 and ORCA executables are installed and configured separately on FireWorks
 workers.
 
@@ -40,7 +40,7 @@ workers.
 Direct database operations require a `DB_INFO_FILE` environment variable
 pointing to a JSON file with a `d3tales` connection entry (database name
 `d3tales`). Other application databases may have their own entries. An example
-can be found at [db_info_ex.json](db_info_ex.json).
+can be found at [db_info_ex.json](examples/db_info_ex.json).
 
 To set this variable run:
 ```bash

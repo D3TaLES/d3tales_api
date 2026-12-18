@@ -336,6 +336,8 @@ class GaussianBase(ElectronicStructureTaskMixin, FiretaskBase):
             save_files,
             zip_path,
             rclone_output_dir=getattr(self, "rclone_output_dir", None),
+            molecule_id=self.identifier,
+            software=self.engine_name,
         )
 
 
@@ -610,6 +612,8 @@ class RunWtuning(GaussianBase):
             [os.path.join(self.working_dir, name) for name in ("wtuning.com", "output.log")],
             archive_name,
             rclone_output_dir=self.rclone_output_dir,
+            molecule_id=self.identifier,
+            software=self.engine_name,
         )
         return FWAction(
             update_spec={"iop_str": iop_str, "gaussrun_dir": self.calc_dir, "identifier": self.identifier,

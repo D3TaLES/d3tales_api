@@ -350,8 +350,16 @@ def test_direct_wtuning_updates_molecule_omega_without_gaussian_characterization
 
 @pytest.mark.unit
 def test_engine_post_jobs_route_direct_results_to_database_not_website(monkeypatch, tmp_path):
+    from d3tales_api.Workflows import utils
+
     stored = []
+    transfers = []
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(utils.shutil, "which", lambda name: "/opt/rclone")
+    monkeypatch.setattr(
+        utils.subprocess, "run",
+        lambda command, **kwargs: transfers.append(command) or types.SimpleNamespace(returncode=0),
+    )
     monkeypatch.setattr(
         Gaussian,
         "d3t_direct_store_calculation",
@@ -379,9 +387,11 @@ def test_engine_post_jobs_route_direct_results_to_database_not_website(monkeypat
     gaussian.working_dir = str(tmp_path)
     gaussian.store_dir = str(tmp_path / "results")
     gaussian.runfile_log = None
+    gaussian.rclone_output_dir = "remote:/results/"
     (tmp_path / "calc.log").write_text("log", encoding="utf-8")
     (tmp_path / "calc.fchk").write_text("fchk", encoding="utf-8")
     gaussian.post_job(delete_files=[str(tmp_path / "calc.chk")])
+    assert transfers[0][3] == "remote:/results/M1/computation/gaussian"
 
     monkeypatch.setattr(
         Orca,
